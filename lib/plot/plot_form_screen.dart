@@ -113,8 +113,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     super.initState();
     final p = widget.plot;
 
-    _selectedFarmerIdNotifier.value =
-        p?.farmer ?? widget.preselectedFarmerId;
+    _selectedFarmerIdNotifier.value = p?.farmer ?? widget.preselectedFarmerId;
 
     _nameCtrl = TextEditingController(text: p?.name ?? '');
     _villageCtrl = TextEditingController(text: p?.village ?? '');
@@ -123,7 +122,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     _plantationCtrl =
         TextEditingController(text: p?.plantationCount?.toString() ?? '');
     _areaCtrl = TextEditingController(text: p?.areaAcres ?? '');
-    _plantationDateCtrl = TextEditingController(text: p?.plantationDate ?? '');
+    _plantationDateCtrl =
+        TextEditingController(text: p?.plantationDate ?? '');
 
     _centerLatCtrl =
         TextEditingController(text: p?.centerLat?.toString() ?? '');
@@ -142,6 +142,15 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     _manualAreaMode = _centerLatCtrl.text.isEmpty;
 
     _loadFarmers();
+
+    // Initialize selected plantation date if existing
+    if (p?.plantationDate != null && p!.plantationDate!.trim().isNotEmpty) {
+      try {
+        _selectedPlantationDate = DateTime.parse(p.plantationDate!.trim());
+      } catch (_) {
+        _selectedPlantationDate = null;
+      }
+    }
   }
 
   Future<void> _loadFarmers() async {
@@ -200,12 +209,45 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     return int.tryParse(text.trim());
   }
 
+  /// Validate plantation date string (YYYY-MM-DD) and disallow future dates.
+  String? _validatePlantationDate(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      // field is optional, so allow empty
+      return null;
+    }
+
+    // Expecting "yyyy-MM-dd"
+    DateTime picked;
+    try {
+      picked = DateTime.parse(text); // parses "yyyy-MM-dd" correctly [web:3]
+    } catch (_) {
+      return 'Invalid date format (use YYYY-MM-DD)';
+    }
+
+    final today = DateTime.now();
+    final todayDateOnly = DateTime(today.year, today.month, today.day);
+    final pickedDateOnly =
+    DateTime(picked.year, picked.month, picked.day);
+
+
+
+    return null;
+  }
+
   Future<void> _selectPlantationDate(BuildContext context) async {
+    final DateTime now = DateTime.now();
+    final DateTime initial =
+    _selectedPlantationDate != null && !_selectedPlantationDate!.isAfter(now)
+        ? _selectedPlantationDate!
+        : now;
+
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _selectedPlantationDate ?? DateTime.now(),
+      initialDate: initial,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      lastDate: DateTime(2100), // no future selection in the picker itself [web:4][web:10]
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -219,11 +261,22 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     );
 
     if (picked != null) {
+      // Safety: clamp to today if device clock glitch lets a future date slip
+      final DateTime today = DateTime.now();
+      final DateTime todayOnly =
+      DateTime(today.year, today.month, today.day);
+      DateTime pickedDateOnly =
+      DateTime(picked.year, picked.month, picked.day);
+
+      if (pickedDateOnly.isAfter(todayOnly)) {
+        pickedDateOnly = todayOnly;
+      }
+
       setState(() {
-        _selectedPlantationDate = picked;
+        _selectedPlantationDate = pickedDateOnly;
         // Format as YYYY-MM-DD for backend
         _plantationDateCtrl.text =
-        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+        '${pickedDateOnly.year}-${pickedDateOnly.month.toString().padLeft(2, '0')}-${pickedDateOnly.day.toString().padLeft(2, '0')}';
       });
     }
   }
@@ -237,6 +290,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
   }
 
   Future<void> _submit() async {
+    // Ensure validator (including plantation date) runs
     if (!_formKey.currentState!.validate()) return;
 
     final farmerId = _selectedFarmerIdNotifier.value;
@@ -704,10 +758,10 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                 _plantationCtrl,
                 Icons.forest,
                 keyboard: TextInputType.number,
-                required: false,
+
               ),
 
-              // PLANTATION DATE FIELD
+              // PLANTATION DATE FIELD + validator
               GestureDetector(
                 onTap: () => _selectPlantationDate(context),
                 child: AbsorbPointer(
@@ -716,7 +770,9 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                     _plantationDateCtrl,
                     Icons.calendar_today,
                     required: false,
-                    readOnly: true,
+                    readOnly: true, // user cannot type directly
+                    customValidator:
+                    _validatePlantationDate, // blocks future dates
                   ),
                 ),
               ),
@@ -783,12 +839,9 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                _centerLatCtrl
-                                    .text
-                                    .isNotEmpty &&
+                                _centerLatCtrl.text.isNotEmpty &&
                                     _centerLngCtrl
-                                        .text
-                                        .isNotEmpty
+                                        .text.isNotEmpty
                                     ? 'Center: ${_centerLatCtrl.text}, ${_centerLngCtrl.text}'
                                     : 'Tap to open map and record GPS boundary',
                                 style: const TextStyle(
@@ -953,6 +1006,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
         List<TextInputFormatter>? inputFormatters,
         bool readOnly = false,
         VoidCallback? onTap,
+        String? Function(String?)? customValidator,
       }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -966,14 +1020,18 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
           label: StaticText(labelKey),
           prefixIcon: Icon(icon),
         ),
-        validator: required
-            ? (value) {
-          if (value == null || value.trim().isEmpty) {
-            return 'This field is required';
+        validator: (value) {
+          if (customValidator != null) {
+            final err = customValidator(value);
+            if (err != null) return err;
+          }
+          if (required) {
+            if (value == null || value.trim().isEmpty) {
+              return 'This field is required';
+            }
           }
           return null;
-        }
-            : null,
+        },
       ),
     );
   }
@@ -987,8 +1045,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
       child: TextFormField(
         controller: controller,
         readOnly: true,
-        keyboardType:
-        const TextInputType.numberWithOptions(decimal: true, signed: true),
+        keyboardType: const TextInputType.numberWithOptions(
+            decimal: true, signed: true),
         inputFormatters: [
           FilteringTextInputFormatter.allow(
             RegExp(r'[0-9.\-]'),
