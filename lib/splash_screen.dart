@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'authentication/sendOtpScreen.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -35,6 +36,11 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _handleLocationPermission() async {
     if (!mounted) return;
+
+    if (kIsWeb) {
+      await _navigateNext();
+      return;
+    }
 
     PermissionStatus status = await Permission.locationWhenInUse.status;
 

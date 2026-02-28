@@ -29,7 +29,7 @@ class LocationDropdownItem extends StatelessWidget {
 
     // Fallback: dynamically translate English → Marathi
     return FutureBuilder<String>(
-      future: lang.translateDynamicText(nameEn),
+      future: lang.translate(nameEn),
       builder: (context, snapshot) {
         final txt = snapshot.data ?? nameEn;
         return Text(txt);

@@ -36,11 +36,8 @@ class LanguageProvider extends ChangeNotifier {
   ///
   /// Uses Sarvam API first; if that fails, falls back to Devlipi.
   Future<String> translate(String text) async {
-    // If you only want EN → MR dynamic translation and
-    // static Marathi → English, you can short-circuit here:
+    // If UI is English, usually no translation needed.
     if (!_isMarathi) {
-      // currentLanguage = 'en-IN' (UI in English)
-      // If you want English UI, you usually don't need to translate at all.
       return text;
     }
 
@@ -54,20 +51,41 @@ class LanguageProvider extends ChangeNotifier {
         sourceLanguageCode: source,
         targetLanguageCode: target,
       );
+
+      // If Sarvam returns empty or same English, fallback to Devlipi
+      if (translated.trim().isEmpty || translated.trim() == text.trim()) {
+        debugPrint(
+          '[LanguageProvider] Sarvam returned empty/same text, using Devlipi fallback',
+        );
+        try {
+          final fallback = await _devlipi.toMarathi(text);
+          return fallback;
+        } catch (e) {
+          debugPrint(
+            '[LanguageProvider] Devlipi fallback failed after same/empty Sarvam: $e',
+          );
+          return text;
+        }
+      }
+
+      // Normal case: Sarvam gave a proper Marathi value
       return translated;
     } catch (e) {
       debugPrint(
-          '[LanguageProvider] Sarvam translation failed, falling back to Devlipi: $e');
+        '[LanguageProvider] Sarvam translation failed, falling back to Devlipi: $e',
+      );
     }
 
-    // Fallback: Devlipi transliteration / translation
+    // Fallback: Devlipi transliteration / translation if Sarvam threw
     try {
       final fallback = await _devlipi.toMarathi(text);
       return fallback;
     } catch (e) {
       debugPrint(
-          '[LanguageProvider] Devlipi fallback failed, returning original text: $e');
+        '[LanguageProvider] Devlipi fallback failed, returning original text: $e',
+      );
       return text;
     }
   }
+
 }

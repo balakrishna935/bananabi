@@ -13,7 +13,7 @@ import '../localizations/static_localizations.dart';
 import '../location_service/location_provider.dart';
 import '../location_service/location_service.dart';
 import '../provider/language_provider.dart';
-
+import '../service/devlipi_service.dart'; // <-- Devlipi
 import 'plot_service.dart';
 
 // Formatter to restrict acres input
@@ -78,7 +78,6 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
   final ValueNotifier<int?> _selectedFarmerIdNotifier =
   ValueNotifier<int?>(null);
 
-  // Search controller for farmer dropdown (for privacy logic)
   final TextEditingController _farmerSearchController =
   TextEditingController();
 
@@ -105,16 +104,23 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
 
   bool _manualAreaMode = true;
 
-  // store all farmer names with length <= 4 (lowercase)
+  // store all farmer names with length <= 4 (lowercase) for special search logic
   final List<String> _shortNames = [];
+
+  // language provider (for other text), but NOT used for farmer-name translation now
+  late LanguageProvider _lang;
+
+  // Devlipi transliteration for farmer names
+  final DevlipiService _devlipi = DevlipiService();
 
   @override
   void initState() {
     super.initState();
+    _lang = context.read<LanguageProvider>();
+
     final p = widget.plot;
 
-    _selectedFarmerIdNotifier.value =
-        p?.farmer ?? widget.preselectedFarmerId;
+    _selectedFarmerIdNotifier.value = p?.farmer ?? widget.preselectedFarmerId;
 
     _nameCtrl = TextEditingController(text: p?.name ?? '');
     _villageCtrl = TextEditingController(text: p?.village ?? '');
@@ -123,7 +129,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     _plantationCtrl =
         TextEditingController(text: p?.plantationCount?.toString() ?? '');
     _areaCtrl = TextEditingController(text: p?.areaAcres ?? '');
-    _plantationDateCtrl = TextEditingController(text: p?.plantationDate ?? '');
+    _plantationDateCtrl =
+        TextEditingController(text: p?.plantationDate ?? '');
 
     _centerLatCtrl =
         TextEditingController(text: p?.centerLat?.toString() ?? '');
@@ -142,14 +149,21 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     _manualAreaMode = _centerLatCtrl.text.isEmpty;
 
     _loadFarmers();
+
+    if (p?.plantationDate != null && p!.plantationDate!.trim().isNotEmpty) {
+      try {
+        _selectedPlantationDate = DateTime.parse(p.plantationDate!.trim());
+      } catch (_) {
+        _selectedPlantationDate = null;
+      }
+    }
   }
 
   Future<void> _loadFarmers() async {
     try {
       final farmers = await FarmerService.listFarmers();
-      _farmersNotifier.value = farmers;
+      _farmersNotifier.value = List<Farmer>.from(farmers);
 
-      // fill shortNames list (names up to 4 chars)
       _shortNames
         ..clear()
         ..addAll(
@@ -158,9 +172,35 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
               .where((name) => name.isNotEmpty && name.length <= 4)
               .map((name) => name.toLowerCase()),
         );
+
+      // If screen opens while already in Marathi, pre-generate mrName using Devlipi
+      if (_lang.isMarathi) {
+        await _translateFarmerNamesToMarathi();
+      }
     } catch (e) {
       debugPrint('Error loading farmers: $e');
     }
+  }
+
+  // translate and cache Marathi names per farmer using Devlipi (only spelling change)
+  Future<void> _translateFarmerNamesToMarathi() async {
+    final farmers = _farmersNotifier.value;
+    if (farmers.isEmpty) return;
+
+    for (final f in farmers) {
+      if (f.mrName == null || f.mrName!.isEmpty) {
+        try {
+          final translated = await _devlipi.toMarathi(f.farmerName);
+          f.mrName = translated;
+        } catch (e) {
+          debugPrint('[PlotFormScreen] Devlipi failed for ${f.farmerName}: $e');
+          f.mrName = f.farmerName; // safe fallback
+        }
+      }
+    }
+
+    // trigger rebuild of listeners
+    _farmersNotifier.value = List<Farmer>.from(farmers);
   }
 
   @override
@@ -200,12 +240,32 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     return int.tryParse(text.trim());
   }
 
+  String? _validatePlantationDate(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+
+    try {
+      DateTime.parse(text);
+    } catch (_) {
+      return 'Invalid date format (use YYYY-MM-DD)';
+    }
+    return null;
+  }
+
   Future<void> _selectPlantationDate(BuildContext context) async {
+    final DateTime now = DateTime.now();
+    final DateTime initial =
+    _selectedPlantationDate != null &&
+        !_selectedPlantationDate!.isAfter(now)
+        ? _selectedPlantationDate!
+        : now;
+
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _selectedPlantationDate ?? DateTime.now(),
+      initialDate: initial,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      lastDate: DateTime(2100),
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -219,11 +279,19 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     );
 
     if (picked != null) {
+      final DateTime today = DateTime.now();
+      final DateTime todayOnly = DateTime(today.year, today.month, today.day);
+      DateTime pickedDateOnly =
+      DateTime(picked.year, picked.month, picked.day);
+
+      if (pickedDateOnly.isAfter(todayOnly)) {
+        pickedDateOnly = todayOnly;
+      }
+
       setState(() {
-        _selectedPlantationDate = picked;
-        // Format as YYYY-MM-DD for backend
+        _selectedPlantationDate = pickedDateOnly;
         _plantationDateCtrl.text =
-        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+        '${pickedDateOnly.year}-${pickedDateOnly.month.toString().padLeft(2, '0')}-${pickedDateOnly.day.toString().padLeft(2, '0')}';
       });
     }
   }
@@ -260,7 +328,6 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
       return;
     }
 
-    // send English names to backend
     _villageCtrl.text = loc.selectedVillage!.nameEn;
     _talukaCtrl.text = loc.selectedTaluka!.nameEn;
     _districtCtrl.text = loc.selectedDistrict!.nameEn;
@@ -395,6 +462,18 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                 ? null
                 : () async {
               await lang.toggleLanguage();
+              _lang = lang;
+
+              if (lang.isMarathi) {
+                await _translateFarmerNamesToMarathi();
+              } else {
+                // just notify listeners so dropdown goes back to English names
+                final farmers =
+                List<Farmer>.from(_farmersNotifier.value);
+                _farmersNotifier.value = farmers;
+              }
+
+              setState(() {});
             },
           ),
         ],
@@ -441,8 +520,14 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                       return DropdownSearch<Farmer>(
                         items: farmers,
                         selectedItem: selectedFarmer,
-                        itemAsString: (f) => f.farmerName,
-                        // privacy filter logic unchanged
+                        itemAsString: (f) {
+                          if (lang.isMarathi &&
+                              f.mrName != null &&
+                              f.mrName!.isNotEmpty) {
+                            return f.mrName!;
+                          }
+                          return f.farmerName;
+                        },
                         filterFn: (farmer, filter) {
                           final q =
                           (filter ?? '').trim().toLowerCase();
@@ -459,8 +544,10 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                                 .toLowerCase()
                                 .contains(q);
                           } else {
-                            final name =
+                            final nameEn =
                             farmer.farmerName.toLowerCase();
+                            final nameMr =
+                            (farmer.mrName ?? '').toLowerCase();
 
                             if (q.length < 5) {
                               final exactShortExists =
@@ -468,21 +555,24 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                               if (!exactShortExists) {
                                 return false;
                               }
-                              return name == q;
+                              return nameEn == q;
                             }
 
-                            return name.contains(q);
+                            return nameEn.contains(q) ||
+                                nameMr.contains(q);
                           }
                         },
                         popupProps: PopupProps.menu(
                           showSearchBox: true,
-                          itemBuilder:
-                              (context, farmer, isSelected) {
+                          itemBuilder: (context, farmer, isSelected) {
+                            final displayName = lang.isMarathi &&
+                                farmer.mrName != null &&
+                                farmer.mrName!.isNotEmpty
+                                ? farmer.mrName!
+                                : farmer.farmerName;
                             return ListTile(
-                              title: Text(farmer.farmerName),
-                              subtitle: Text(
-                                '${farmer.contactNo} • ${farmer.farmerVillage}',
-                              ),
+                              title: Text(displayName),
+                              // No subtitle: only the name is shown
                             );
                           },
                           searchFieldProps: TextFieldProps(
@@ -494,6 +584,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                             ),
                           ),
                         ),
+
+
                         dropdownDecoratorProps:
                         const DropDownDecoratorProps(
                           dropdownSearchDecoration: InputDecoration(
@@ -529,7 +621,6 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
               ),
               const SizedBox(height: 12),
 
-              // STATE
               if (loc.loadingStates)
                 const Center(
                   child: CircularProgressIndicator(),
@@ -554,7 +645,6 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
 
               const SizedBox(height: 12),
 
-              // DISTRICT
               if (loc.loadingDistricts && loc.states.isEmpty)
                 const Center(
                   child: CircularProgressIndicator(),
@@ -572,7 +662,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                     dropdownSearchDecoration:
                     _dropdownDecoration('district_label'),
                   ),
-                  onChanged: (value) => loc.selectDistrict(value),
+                  onChanged: (value) =>
+                      loc.selectDistrict(value),
                   validator: (value) => value == null
                       ? 'District is required'
                       : null,
@@ -580,7 +671,6 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
 
               const SizedBox(height: 12),
 
-              // TALUKA
               if (loc.loadingTalukas)
                 const Center(
                   child: CircularProgressIndicator(),
@@ -598,14 +688,14 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                     dropdownSearchDecoration:
                     _dropdownDecoration('taluka_label'),
                   ),
-                  onChanged: (value) => loc.selectTaluka(value),
+                  onChanged: (value) =>
+                      loc.selectTaluka(value),
                   validator: (value) =>
                   value == null ? 'Taluka is required' : null,
                 ),
 
               const SizedBox(height: 12),
 
-              // VILLAGE
               if (loc.loadingVillages)
                 const Center(
                   child: CircularProgressIndicator(),
@@ -683,11 +773,10 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
               const SizedBox(height: 4),
 
               _buildField(
-                'area_label',
+                'acres',
                 _areaCtrl,
                 Icons.landscape,
-                keyboard:
-                const TextInputType.numberWithOptions(
+                keyboard: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 inputFormatters: [
@@ -704,10 +793,8 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                 _plantationCtrl,
                 Icons.forest,
                 keyboard: TextInputType.number,
-                required: false,
               ),
 
-              // PLANTATION DATE FIELD
               GestureDetector(
                 onTap: () => _selectPlantationDate(context),
                 child: AbsorbPointer(
@@ -717,6 +804,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                     Icons.calendar_today,
                     required: false,
                     readOnly: true,
+                    customValidator: _validatePlantationDate,
                   ),
                 ),
               ),
@@ -742,12 +830,10 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                       vertical: 16,
                     ),
                     decoration: BoxDecoration(
-                      color:
-                      AppTheme.primaryColor.withOpacity(0.05),
+                      color: AppTheme.primaryColor.withOpacity(0.05),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppTheme.primaryColor
-                            .withOpacity(0.3),
+                        color: AppTheme.primaryColor.withOpacity(0.3),
                       ),
                     ),
                     child: Row(
@@ -758,8 +844,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                           decoration: BoxDecoration(
                             color: AppTheme.primaryColor
                                 .withOpacity(0.12),
-                            borderRadius:
-                            BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
                             Icons.map_outlined,
@@ -783,18 +868,14 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                _centerLatCtrl
-                                    .text
-                                    .isNotEmpty &&
+                                _centerLatCtrl.text.isNotEmpty &&
                                     _centerLngCtrl
-                                        .text
-                                        .isNotEmpty
+                                        .text.isNotEmpty
                                     ? 'Center: ${_centerLatCtrl.text}, ${_centerLngCtrl.text}'
                                     : 'Tap to open map and record GPS boundary',
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color:
-                                  AppTheme.textSecondary,
+                                  color: AppTheme.textSecondary,
                                 ),
                               ),
                             ],
@@ -918,8 +999,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
                     _isEditing
                         ? 'update_plot'
                         : 'create_plot',
-                    style:
-                    const TextStyle(fontSize: 16),
+                    style: const TextStyle(fontSize: 16),
                   ),
                 ),
               ),
@@ -931,7 +1011,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
     );
   }
 
-  InputDecoration _dropdownDecoration(String labelKey) {
+  static InputDecoration _dropdownDecoration(String labelKey) {
     return InputDecoration(
       label: StaticText(labelKey),
       border: OutlineInputBorder(
@@ -953,6 +1033,7 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
         List<TextInputFormatter>? inputFormatters,
         bool readOnly = false,
         VoidCallback? onTap,
+        String? Function(String?)? customValidator,
       }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -966,14 +1047,18 @@ class _PlotFormScreenState extends State<PlotFormScreen> {
           label: StaticText(labelKey),
           prefixIcon: Icon(icon),
         ),
-        validator: required
-            ? (value) {
-          if (value == null || value.trim().isEmpty) {
-            return 'This field is required';
+        validator: (value) {
+          if (customValidator != null) {
+            final err = customValidator(value);
+            if (err != null) return err;
+          }
+          if (required) {
+            if (value == null || value.trim().isEmpty) {
+              return 'This field is required';
+            }
           }
           return null;
-        }
-            : null,
+        },
       ),
     );
   }

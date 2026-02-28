@@ -1,3 +1,4 @@
+// lib/farmer/farmer_model.dart
 class Farmer {
   final int? id;
   final String clusterName;
@@ -14,6 +15,9 @@ class Farmer {
   final double acreage;
   final String? createdAt;
 
+  /// Marathi name of farmer (can be null if not yet translated)
+  String? mrName;
+
   Farmer({
     this.id,
     required this.clusterName,
@@ -29,9 +33,10 @@ class Farmer {
     this.remark = '',
     required this.acreage,
     this.createdAt,
+    this.mrName,
   });
 
-  // Convenience constructor for placeholders
+  /// Convenience constructor for placeholders
   factory Farmer.empty() => Farmer(
     id: null,
     clusterName: '',
@@ -46,6 +51,8 @@ class Farmer {
     tentativeHarvestingDate: '',
     remark: '',
     acreage: 0.0,
+    createdAt: null,
+    mrName: '',
   );
 
   factory Farmer.fromJson(Map<String, dynamic> json) {
@@ -74,6 +81,7 @@ class Farmer {
       remark: json['remark'] ?? '',
       acreage: parsedAcreage,
       createdAt: json['created_at'],
+      mrName: json['mr_name'], // parsed from API
     );
   }
 
@@ -91,6 +99,45 @@ class Farmer {
       'tentative_harvesting_date': tentativeHarvestingDate,
       'remark': remark,
       'acreage': acreage,
+      'mr_name': mrName,
     };
+  }
+
+  Farmer copyWith({
+    int? id,
+    String? clusterName,
+    String? farmerName,
+    String? contactNo,
+    String? farmerVillage,
+    String? farmerTaluka,
+    String? farmerDistrict,
+    String? farmerState,
+    int? totalPlantationCount,
+    String? plantationDate,
+    String? tentativeHarvestingDate,
+    String? remark,
+    double? acreage,
+    String? createdAt,
+    String? mrName,
+  }) {
+    return Farmer(
+      id: id ?? this.id,
+      clusterName: clusterName ?? this.clusterName,
+      farmerName: farmerName ?? this.farmerName,
+      contactNo: contactNo ?? this.contactNo,
+      farmerVillage: farmerVillage ?? this.farmerVillage,
+      farmerTaluka: farmerTaluka ?? this.farmerTaluka,
+      farmerDistrict: farmerDistrict ?? this.farmerDistrict,
+      farmerState: farmerState ?? this.farmerState,
+      totalPlantationCount:
+      totalPlantationCount ?? this.totalPlantationCount,
+      plantationDate: plantationDate ?? this.plantationDate,
+      tentativeHarvestingDate:
+      tentativeHarvestingDate ?? this.tentativeHarvestingDate,
+      remark: remark ?? this.remark,
+      acreage: acreage ?? this.acreage,
+      createdAt: createdAt ?? this.createdAt,
+      mrName: mrName ?? this.mrName,
+    );
   }
 }

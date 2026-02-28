@@ -22,36 +22,7 @@ class OtpApiService {
     sessionToken = prefs.getString('session_token');
   }
 
-  /// Check if mobile number exists in the system
-  static Future<bool> checkMobileExists({required String phoneNumber}) async {
-    try {
-      final response = await http.post(
-        Uri.parse(
-            "https://supply.bharatintelligence.ai/api/auth/check-mobile/"),
-        headers: {
-          "Content-Type": "application/json",
-          'ngrok-skip-browser-warning': 'true',
-        },
-        body: jsonEncode({
-          "mobile_number": phoneNumber,
-        }),
-      );
 
-      print("Check Mobile Status Code: ${response.statusCode}");
-      print("Check Mobile Response Body: ${response.body}");
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data = jsonDecode(response.body);
-        return data["exists"] == true;
-      } else {
-        throw Exception("Server error: ${response.statusCode}");
-      }
-    } catch (e) {
-      print("Error during checkMobileExists: $e");
-      if (e is Exception) rethrow;
-      throw Exception("Connection failed.");
-    }
-  }
 
   /// Mobile login — returns AuthResponse but does NOT persist to prefs
   static Future<AuthResponse> mobileLogin(

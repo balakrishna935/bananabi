@@ -23,7 +23,7 @@ class StaticText extends StatelessWidget {
   static const Map<String, Map<String, String>> _t = {
     'en-IN': {
       // Dashboard
-      'dashboard_title': 'Dashboard',
+      'dashboard_title': 'Home screen',
       'quick_actions': 'Quick Actions',
       'add_farmer_title': 'Add Farmer',
       'add_farmer_subtitle': 'Add a new farmer record',
@@ -110,14 +110,14 @@ class StaticText extends StatelessWidget {
 
     'mr-IN': {
       // Dashboard
-      'dashboard_title': 'डॅशबोर्ड',
+      'dashboard_title': 'होम स्क्रीन',
       'quick_actions': 'जलद क्रिया',
       'add_farmer_title': 'शेतकरी जोडा',
-      'add_farmer_subtitle': 'नवीन शेतकऱ्याची नोंद جوडा',
+      'add_farmer_subtitle': 'नवीन शेतकऱ्याची नोंद जोडा',
       'create_plot_title': 'प्लॉट तयार करा',
       'create_plot_subtitle': 'हाताने प्लॉट माहिती भरा',
       'get_farmer_title': 'शेतकऱ्याची माहिती',
-      'get_farmer_subtitle': 'शोधा, पहा, संपादित करा आणि प्लॉट جوडा',
+      'get_farmer_subtitle': 'शोधा, पहा, संपादित करा आणि प्लॉट जोडा',
       'area_label': 'एकूण क्षेत्रफळ (एकरमध्ये)',
 
       // Common / buttons
@@ -125,6 +125,7 @@ class StaticText extends StatelessWidget {
       'create_farmer': 'शेतकरी तयार करा',
       'update_plot': 'प्लॉट अपडेट करा',
       'create_plot': 'प्लॉट तयार करा',
+      'acres':'एकर',
 
       // Plot form
       'plot_info': 'प्लॉट माहिती',

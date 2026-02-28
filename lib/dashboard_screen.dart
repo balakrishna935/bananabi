@@ -164,14 +164,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const StaticText(
-            'quick_actions',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textSecondary,
-            ),
-          ),
+
           const SizedBox(height: 12),
           _buildActionCard(
             icon: Icons.person_add_alt_1_rounded,

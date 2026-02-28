@@ -186,7 +186,7 @@ class _PlotDetailScreenState extends State<PlotDetailScreen> {
                                 children: [
                                   TranslatedText(
                                     plot.name.isEmpty
-                                        ? 'Unnamed Plot'
+                                        ? 'Plot'
                                         : plot.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,

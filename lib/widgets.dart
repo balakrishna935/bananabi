@@ -55,7 +55,9 @@ class TranslatedText extends StatelessWidget {
               );
             }
 
-            final translated = snapshot.data ?? text;
+            final translated = (snapshot.data ?? '').trim().isEmpty
+                ? text
+                : snapshot.data!;
             return Text(
               translated,
               style: style,
@@ -63,6 +65,7 @@ class TranslatedText extends StatelessWidget {
               maxLines: maxLines,
               overflow: overflow,
             );
+
           },
         );
       },

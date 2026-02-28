@@ -1,9 +1,14 @@
 import 'package:bananabi/splash_screen.dart';
+import 'package:bananabi/web/authenticartion/web_login_screen.dart';
+import 'package:bananabi/web/router/web_routes.dart';
+ // <-- add this
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
+
 import 'location_service/location_provider.dart';
 import 'location_service/location_service.dart';
 import 'provider/user_provider.dart';
@@ -48,12 +53,21 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ],
-      child: MaterialApp(
+      child: kIsWeb
+          ? MaterialApp(
         title: 'Farm Management',
         navigatorObservers: [observer],
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        home: const SplashScreen(),
+        initialRoute: WebRoutes.login,          // <-- use endpoints
+        onGenerateRoute: WebRoutes.generateRoute,
+      )
+          : MaterialApp(
+        title: 'Farm Management',
+        navigatorObservers: [observer],
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        home: const SplashScreen(),             // mobile as before
       ),
     );
   }

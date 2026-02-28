@@ -235,7 +235,7 @@ class _FarmerSelectScreenState extends State<FarmerSelectScreen> {
                           onChanged: _onSearchChanged,
                           decoration: InputDecoration(
                             label: const TranslatedText(
-                                'Search by name or phone'),
+                                'Search by name or phone (min 4 letters)'),
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _searchCtrl.text.isNotEmpty
                                 ? IconButton(
